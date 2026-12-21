@@ -17,3 +17,6 @@ enforce_branch_protection.sh
 config/*
 !config/configuration.yaml
 
+
+# local dev env
+.venv

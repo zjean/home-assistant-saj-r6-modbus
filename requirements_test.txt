@@ -1,0 +1,5 @@
+# Test env (Python 3.14): python -m pytest. Pins match what HA 2026.10 resolves to.
+pytest-homeassistant-custom-component==0.13.375
+habluetooth==7.1.2
+pymodbus>=3.10
+ruff==0.12.12

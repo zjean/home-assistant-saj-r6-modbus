@@ -1,6 +1,4 @@
 set_datetime:
-  name: Set Date and Time
-  description: Set SAJ R5 Inverter Date and Time
   fields:
     device_id:
       required: true
