@@ -1,6 +1,9 @@
 {
   "domain": "saj_modbus",
   "name": "SAJ R6 Inverter Modbus",
+  "categories": [
+    "energy.solar_batteries"
+  ],
   "codeowners": [
     "@jeffmeager"
   ],

@@ -45,6 +45,6 @@ jobs:
           echo "✅ Zip root looks good."
 
       - name: "Upload the ZIP file to the release"
-        uses: softprops/action-gh-release@v2.3.3
+        uses: softprops/action-gh-release@v3.1.0
         with:
           files: ${{ github.workspace }}/home-assistant-saj-r6-modbus.zip
