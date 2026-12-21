@@ -1,0 +1,89 @@
+"""Tests for decode.py (run: python3 tests/test_decode.py)."""
+
+# ruff: noqa: D103, T201
+
+import importlib.util
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+_spec = importlib.util.spec_from_file_location(
+    "decode", ROOT / "custom_components/saj_modbus/decode.py"
+)
+decode = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(decode)
+
+
+def regs(**by_addr):
+    """246 zeros, set by hex address."""
+    r = [0] * 246
+    for addr, val in by_addr.items():
+        r[int(addr, 16) - 0x4000] = val
+    return r
+
+
+def test_datetime_pdf_example():
+    r = regs(**{"0x4000": 0x07DF, "0x4001": 0x0102, "0x4002": 0x0A0B, "0x4003": 0x0C00})
+    dt = decode.decode_realtime(r)["datetime"]
+    assert (dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second) == (
+        2015,
+        1,
+        2,
+        10,
+        11,
+        12,
+    )
+    assert dt.tzinfo is not None
+
+
+def test_invalid_clock_does_not_break_decode():
+    d = decode.decode_realtime(regs(**{"0x4071": 3005}))
+    assert d["datetime"] is None
+    assert d["pv1volt"] == 300.5
+
+
+def test_total_power_and_pf():
+    d = decode.decode_realtime(regs(**{"0x40A9": 5800, "0x40AA": 5900}))
+    assert d["power"] == 5800
+    assert d["pf"] == round(5800 / 5900, 3)
+    d = decode.decode_realtime(regs(**{"0x40A9": 0xFFF6, "0x40AA": 0}))
+    assert d["power"] == -10 and d["pf"] is None
+
+
+def test_signed_phase_power_and_energy():
+    d = decode.decode_realtime(
+        regs(**{"0x4035": 0xFFFE, "0x40C5": 0x0001, "0x40C6": 0x86A0})
+    )
+    assert d["l1power"] == -2
+    assert d["totalenergy"] == 1000.0
+
+
+def test_key_set_unchanged():
+    expected = {
+        "mpvmode", "mpvstatus", "faultmsg",
+        "pv1volt", "pv1curr", "pv1power", "pv2volt", "pv2curr", "pv2power",
+        "pv3volt", "pv3curr", "pv3power", "busvolt", "invtempc", "gfci",
+        *(f"l{p}{k}" for p in (1, 2, 3) for k in ("volt", "curr", "freq", "dci", "power", "pf")),
+        "iso1", "iso2", "iso3", "iso4",
+        "todayenergy", "monthenergy", "yearenergy", "totalenergy",
+        "todayhour", "totalhour", "errorcount", "datetime", "power", "pf",
+    }  # fmt: skip
+    assert expected <= set(decode.decode_realtime(regs()))
+
+
+def test_fixture_from_real_inverter():
+    path = ROOT / "tests/fixtures/r6_6k_t2_realtime.json"
+    if not path.exists():
+        print("SKIP test_fixture_from_real_inverter: fixture absent")
+        return
+    d = decode.decode_realtime(json.loads(path.read_text()))
+    assert 0 <= d["pv1power"] <= 7000
+    assert 180 <= d["l1volt"] <= 260
+    assert d["totalenergy"] > 0
+
+
+if __name__ == "__main__":
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
+    for t in tests:
+        t()
+    print(f"OK {len(tests)} tests")
