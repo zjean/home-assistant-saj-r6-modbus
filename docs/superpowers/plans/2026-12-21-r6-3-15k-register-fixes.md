@@ -16,7 +16,7 @@
 - Power limit register: `0x340B PowerLimited`, UInt16, multiplier -3 → raw `1000` = 100 %, range raw `0..1100` = `0..110 %`.
 - Power on/off register: `0x340C InverterStop`, UInt16, **`1` = power off, `0` = power on** (inverted vs. old `0x1037`).
 - Total inverter active power: `0x40A9 TotalInvPowerWatt`, Int16, W. Apparent: `0x40AA TotalInvPowerVA`, Int16, VA.
-- Fault words: `0x4005 HFaultMSG`, `0x4007 MFaultMSG`, `0x4009 MFaultMSG2`, each UInt32 (high word first). Bit meanings come from protocol **edition 7.2 §4.5.2** "R6 3-15 K fault register resolution" (`map-modbus-communication-protocol-saj-r5-r6-c6.pdf`, from github.com/wimb0/saj-modbus); the tables are copied into Task 3. Edition 7.1 (in this repo) has no R6 bit tables.
+- Fault words: `0x4005 HFaultMSG`, `0x4007 MFaultMSG`, `0x4009 MFaultMSG2`, each UInt32 (high word first). Bit meanings come from protocol **edition 7.2 §4.5.2** "R6 3-15 K fault register resolution" (`saj-modbus-communicationprotocol-v7.2.pdf` in the repo root, copied from github.com/wimb0/saj-modbus `map-modbus-communication-protocol-saj-r5-r6-c6.pdf`, sha256 c68abd53…aa81); the tables are copied into Task 3. Edition 7.1 (in this repo) has no R6 bit tables.
 - Never write `0x801F` or `0x1037` again.
 - Existing entity keys/unique ids stay unchanged (`limitpower`, `poweronoff`, `power`, `pf`, all sensors), so history and dashboards survive. Only `qpower` is removed.
 - `decode.py` imports only the stdlib.
@@ -374,7 +374,7 @@ def test_encode_power_on_is_inverted():
 
 ## Verification log (2026-12-21, before execution)
 
-Checked against edition 7.1 (repo) and 7.2 (wimb0/saj-modbus); every register below is identical in both.
+Checked against edition 7.1 (`saj-modbus-communicationprotocol.pdf`) and 7.2 (`saj-modbus-communicationprotocol-v7.2.pdf`); every register below is identical in both.
 
 | Claim | Source | Result |
 |---|---|---|
@@ -392,3 +392,17 @@ Checked against edition 7.1 (repo) and 7.2 (wimb0/saj-modbus); every register be
 | UInt32 word order high-first | not stated in either edition | ⚠️ assumption shared by existing code and wimb0 |
 | 0xFFFF = invalid | stated only for info regs 0x8F17–0x8F1C | ⚠️ unconnected PV3 behaviour unverified; check in probe |
 | 0x801F/0x1037 ever worked on a real R6 | upstream repo: one unrelated issue, no reports | ⚠️ no evidence either way |
+
+### Task 5 proof (on/off via 0x340C, inverted)
+
+| Claim | Edition 7.2 (page) | Edition 7.1 |
+|---|---|---|
+| 0x1037 is **not** an R6 3-15K register | p28: `1037H PowerAdjCoff3 UInt16 R/W Remote power on/off command 0：power off，1：power on` sits in §4.3.1 "PLUS / R5、R6 17-50K and C6 Parameters setting"; §4.3.2 "R6 3-15K Set parameters" (p28-30) has no 0x1037 | same, §4.3.1 |
+| R6 3-15K on/off is 0x340C | p29, §4.3.2: `340CH 1 InverterStop UInt16 R/W Inverter stop 1：power off，0：power on；` | same row (text extraction places it right after the §4.4 heading because of a page break; 7.2 places it inside §4.3.2) |
+| 0x340C is readable (switch can show real state) | Attribute `R/W` | `R/W` |
+| 0x340B and 0x340C are contiguous → one FC03 read of 2 registers | p29: `340BH 1 PowerLimited` directly followed by `340CH 1 InverterStop` | same |
+| Write with FC16 (what `_write_registers` sends) | p3 §3.1.2 "0x10 Write multiple registers" — the only write function code in the document (no 0x06) | same |
+| Inversion: on → write 0, off → write 1; is_on ⇔ register == 0 | from the row above | — |
+
+Independent reading: wimb0/saj-modbus `settings.py` `R6_3KPower.inverterstop = boolean(0x340C, writable=True, force_fc16=True)` and `device.py` writes `not value` for R6 3-15K — same conclusion, but from the same PDFs, so not hardware evidence.
+Still unproven: behaviour on a real R6-6K-T2 (Task 1 probe: 0x340C must read 0 while producing).
