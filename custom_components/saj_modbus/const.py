@@ -10,6 +10,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
 )
 from homeassistant.const import (
+    EntityCategory,
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
     UnitOfEnergy,
@@ -197,6 +198,12 @@ SENSOR_TYPES: dict[str, list[SajModbusSensorEntityDescription]] = {
         name="Inverter error message",
         key="faultmsg",
         icon="mdi:message-alert-outline",
+    ),
+    "FaultCode": SajModbusSensorEntityDescription(
+        name="Fault code (raw)",
+        key="faultcode",
+        icon="mdi:alert-circle-outline",
+        entity_category=EntityCategory.DIAGNOSTIC,
     ),
     "DateTime": SajModbusSensorEntityDescription(
         name="Inverter date and time",

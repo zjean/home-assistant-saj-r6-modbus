@@ -8,13 +8,14 @@ def to_signed(value: int) -> int:
     return value - 0x10000 if value >= 0x8000 else value
 
 
-def translate_fault_code_to_messages(
-    fault_code: int, fault_messages: list[tuple[int, str]]
-) -> list[str]:
-    """Translate fault code bits to readable messages."""
-    if not fault_code:
-        return []
-    return [mesg for code, mesg in fault_messages if fault_code & code]
+def decode_faults(h: int, m: int, m2: int) -> list[str]:
+    """Messages for the 0x4005, 0x4007 and 0x4009 fault words, bits ascending."""
+    return [
+        f"Code {code:02d}: {name}"
+        for word, table in ((h, R6_HFAULT), (m, R6_MFAULT), (m2, R6_MFAULT2))
+        for bit, (code, name) in sorted(table.items())
+        if word >> bit & 1
+    ]
 
 
 def decode_datetime(regs: list[int]) -> datetime | None:
@@ -61,14 +62,10 @@ def decode_realtime(
     data["mpvmode"] = mpvmode
     data["mpvstatus"] = DEVICE_STATUSSES.get(mpvmode, "Unknown")
 
-    # Fault messages
-    fault0 = regs[5] << 16 | regs[6]  # 0x4005 + 0x4006
-    fault1 = regs[7] << 16 | regs[8]  # 0x4007 + 0x4008
-    faults = translate_fault_code_to_messages(fault0, list(FAULT_MESSAGES[0].items()))
-    faults.extend(
-        translate_fault_code_to_messages(fault1, list(FAULT_MESSAGES[1].items()))
-    )
-    data["faultmsg"] = ", ".join(faults).strip()[:254]
+    # Fault words (UInt32, high word first): 0x4005, 0x4007, 0x4009
+    h, m, m2 = (regs[i] << 16 | regs[i + 1] for i in (5, 7, 9))
+    data["faultmsg"] = ", ".join(decode_faults(h, m, m2))[:254]
+    data["faultcode"] = f"{h:08X} {m:08X} {m2:08X}"
 
     # PV
     for n, base in ((1, 113), (2, 116), (3, 119)):  # 0x4071, 0x4074, 0x4077
@@ -123,90 +120,88 @@ DEVICE_STATUSSES = {
     9: "Reset",
 }
 
-FAULT_MESSAGES = {
-    0: {
-        0x80000000: "Code 81: Lost Communication D<->C",
-        0x00080000: "Code 48: Master Fan4 Error",
-        0x00040000: "Code 47: Master Fan3 Error",
-        0x00020000: "Code 46: Master Fan2 Error",
-        0x00010000: "Code 45: Master Fan1 Error",
-        0x00002000: "Code 43: Master HW Phase3 Current High",
-        0x00001000: "Code 42: Master HW Phase2 Current High",
-        0x00000800: "Code 41: Master HW Phase1 Current High",
-        0x00000400: "Code 40: Master HWPV2 Current High",
-        0x00000200: "Code 39: Master HWPV1 Current High",
-        0x00000100: "Code 38: Master HWBus Voltage High",
-        0x00000010: "Code 37: Master Phase3 Current High",
-        0x00000008: "Code 36: Master Phase2 Current High",
-        0x00000004: "Code 35: Master Phase1 Current High",
-        0x00000002: "Code 34: Master Bus Voltage Low",
-        0x00000001: "Code 33: Master Bus Voltage High",
-    },
-    1: {
-        0x80000000: "Code 32: Master Bus Voltage Balance Error",
-        0x40000000: "Code 31: Master ISO Error",
-        0x20000000: "Code 30: Master Phase3 DCI Error",
-        0x10000000: "Code 29: Master Phase2 DCI Error",
-        0x08000000: "Code 28: Master Phase1 DCI Error",
-        0x04000000: "Code 27: Master GFCI Error",
-        0x02000000: "Code 26: Master Phase3 No Grid Error",
-        0x01000000: "Code 25: Master Phase2 No Grid Error",
-        0x00800000: "Code 24: Master Phase1 No Grid Error",
-        0x00400000: "Code 23: Master Phase3 Frequency Low",
-        0x00200000: "Code 22: Master Phase3 Frequency High",
-        0x00100000: "Code 21: Master Phase2 Frequency Low",
-        0x00080000: "Code 20: Master Phase2 Frequency High",
-        0x00040000: "Code 19: Master Phase1 Frequency Low",
-        0x00020000: "Code 18: Master Phase1 Frequency High",
-        0x00010000: "Code 17: Master Phase3 Voltage 10Min High",
-        0x00008000: "Code 16: Master Phase2 Voltage 10Min High",
-        0x00004000: "Code 15: Master Phase1 Voltage 10Min High",
-        0x00002000: "Code 14: Master Phase3 Voltage Low",
-        0x00001000: "Code 13: Master Phase3 Voltage High",
-        0x00000800: "Code 12: Master Phase2 Voltage Low",
-        0x00000400: "Code 11: Master Phase2 Voltage High",
-        0x00000200: "Code 10: Master Phase1 Voltage Low",
-        0x00000100: "Code 09: Master Phase1 Voltage High",
-        0x00000080: "Code 08: Master Current Sensor Error",
-        0x00000040: "Code 07: Master DCI Device Error",
-        0x00000020: "Code 06: Master GFCI Device Error",
-        0x00000010: "Code 05: Master Lost Communication M<->S",
-        0x00000008: "Code 04: Master Temperature Low Error",
-        0x00000004: "Code 03: Master Temperature High Error",
-        0x00000002: "Code 02: Master EEPROM Error",
-        0x00000001: "Code 01: Master Relay Error",
-    },
-    2: {
-        0x40000000: "Code 80: Slave PV Voltage High Error",
-        0x20000000: "Code 79: Slave PV2 Current High Error",
-        0x10000000: "Code 78: Slave PV1 Current High Error",
-        0x08000000: "Code 77: Slave PV2 Voltage High Error",
-        0x04000000: "Code 76: Slave PV1 Voltage High Error",
-        0x02000000: "Code 75: Slave Phase3 No Grid Error",
-        0x01000000: "Code 74: Slave Phase2 No Grid Error",
-        0x00800000: "Code 73: Slave Phase1 No Grid Error",
-        0x00400000: "Code 72: Slave Phase3 Frequency Low",
-        0x00200000: "Code 71: Slave Phase3 Frequency High",
-        0x00100000: "Code 70: Slave Phase2 Frequency Low",
-        0x00080000: "Code 69: Slave Phase2 Frequency High",
-        0x00040000: "Code 68: Slave Phase1 Frequency Low",
-        0x00020000: "Code 67: Slave Phase1 Frequency High",
-        0x00010000: "Code 66: Slave Phase3 Voltage Low",
-        0x00008000: "Code 65: Slave Phase3 Voltage High",
-        0x00004000: "Code 64: Slave Phase2 Voltage Low",
-        0x00002000: "Code 63: Slave Phase2 Voltage High",
-        0x00001000: "Code 62: Slave Phase1 Voltage Low",
-        0x00000800: "Code 61: Slave Phase1 Voltage High",
-        0x00000400: "Code 60: Slave Phase3 DCI Consis Error",
-        0x00000200: "Code 59: Slave Phase2 DCI Consis Error",
-        0x00000100: "Code 58: Slave Phase1 DCI Consis Error",
-        0x00000080: "Code 57: Slave GFCI Consis Error",
-        0x00000040: "Code 56: Slave Phase3 Frequency Consis Error",
-        0x00000020: "Code 55: Slave Phase2 Frequency Consis Error",
-        0x00000010: "Code 54: Slave Phase1 Frequency Consis Error",
-        0x00000008: "Code 53: Slave Phase3 Voltage Consis Error",
-        0x00000004: "Code 52: Slave Phase2 Voltage Consis Error",
-        0x00000002: "Code 51: Slave Phase1 Voltage Consis Error",
-        0x00000001: "Code 50: Slave Lost Communication between M<->S",
-    },
+# R6 3-15K protocol 7.2 section 4.5.2: bit index (0 = LSB) -> (code, name)
+R6_HFAULT = {  # 0x4005 display board / slave
+    0: (50, "Lost Com.H<->M Err"),
+    1: (51, "Meter Lost Com Warn"),
+    2: (52, "HMI Eeprom Err"),
+    3: (53, "HMI RTC Err"),
+    4: (54, "BMS Device Err"),
+    5: (55, "BMS Lost.Conn Warn"),
+    6: (56, "CT Device Err"),
+    7: (57, "AFCI Lost Com.Err"),
+    11: (61, "RVoltHighFault"),
+    12: (62, "RVoltLowFault"),
+    13: (63, "SVoltHighFault"),
+    14: (64, "SVoltLowFault"),
+    15: (65, "TVoltHighFault"),
+    16: (66, "TVoltLowFault"),
+    17: (67, "FreqHighFault"),
+    18: (68, "FreqLowFault"),
+    23: (73, "NoGridFault"),
+    24: (74, "PVInputModeFault"),
+    25: (75, "HWPVCurrHighFault"),
+    26: (76, "PVVolHighFault"),
+    27: (77, "HWBusVoltHighFault"),
+}
+R6_MFAULT = {  # 0x4007 master
+    0: (33, "Master Bus Voltage High"),
+    1: (34, "Master Bus Voltage Low"),
+    2: (35, "Master Grid Phase Error"),
+    3: (36, "Master PV Voltage High Error"),
+    4: (37, "Master Islanding Error"),
+    5: (83, "Master Arc Device Error"),
+    6: (84, "Master PVInput Error"),
+    7: (49, "Lost Communication between DSP and PowerMeter"),
+    8: (38, "Master HW Bus Voltage High"),
+    9: (39, "Master HW PV Current High"),
+    11: (41, "Master HW Inv Current High"),
+    14: (44, "Master Grid NE Voltage Error"),
+    15: (86, "Master DRM0 Error"),
+    16: (45, "Master Fan1 Error"),
+    17: (46, "Master Fan2 Error"),
+    18: (47, "Master Fan3 Error"),
+    19: (48, "Master Fan4 Error"),
+    20: (87, "Master Arc Error"),
+    21: (88, "Master SW PV Current High"),
+    22: (89, "Master Battery Voltage High"),
+    23: (90, "Master Battery Current High"),
+    24: (91, "Master Battery Charge Voltage High"),
+    25: (92, "Master Battery OverLoad"),
+    26: (93, "Master Battery SoftConnet TimeOut"),
+    27: (94, "Master Output OverLoad"),
+    28: (95, "Master Battery Open Circuit Error"),
+    29: (96, "Master Battery Discharge Voltage Low"),
+    30: (85, "Authority expires"),
+    31: (81, "Lost Communication D<->C"),
+}
+R6_MFAULT2 = {  # 0x4009 master 2
+    0: (1, "Master Relay Error"),
+    1: (2, "Master EEPROM Error"),
+    2: (3, "Master Temperature High Error"),
+    3: (4, "Master Temperature Low Error"),
+    4: (5, "Master Lost Communication M<->S"),
+    5: (6, "Master GFCI Device Error"),
+    6: (7, "Master DCI Device Error"),
+    7: (8, "Master Current Sensor Error"),
+    8: (9, "Master Phase1 Voltage High"),
+    9: (10, "Master Phase1 Voltage Low"),
+    10: (11, "Master Phase2 Voltage High"),
+    11: (12, "Master Phase2 Voltage Low"),
+    12: (13, "Master Phase3 Voltage High"),
+    13: (14, "Master Phase3 Voltage Low"),
+    14: (15, "Master Voltage 10Min High"),
+    15: (16, "Master OffGrid Voltage Low"),
+    17: (18, "Master Grid Frequency High"),
+    18: (19, "Master Grid Frequency Low"),
+    20: (21, "Master Phase1 DCV Error"),
+    21: (22, "Master Phase2 DCV Error"),
+    22: (23, "Master Phase3 DCV Error"),
+    23: (24, "Master No Grid Error"),
+    26: (27, "Master GFCI Error"),
+    27: (28, "Master Phase1 DCI Error"),
+    28: (29, "Master Phase2 DCI Error"),
+    29: (30, "Master Phase3 DCI Error"),
+    30: (31, "Master ISO Error"),
+    31: (32, "Master Bus Voltage Balance Error"),
 }

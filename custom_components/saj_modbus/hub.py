@@ -120,8 +120,10 @@ class SAJModbusHub(DataUpdateCoordinator[dict[str, int | float | str]]):
             return {}
 
         data = decode_realtime(first_read.registers + second_read.registers)
-        if data["faultmsg"]:
-            _LOGGER.error("Fault message: %s", data["faultmsg"])
+        if data["faultcode"] != "00000000 00000000 00000000":
+            _LOGGER.error(
+                "Fault message: %s (raw %s)", data["faultmsg"], data["faultcode"]
+            )
         return data
 
     def read_modbus_inverter_power_state(self) -> dict[str, bool]:

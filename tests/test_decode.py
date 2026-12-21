@@ -60,7 +60,7 @@ def test_signed_phase_power_and_energy():
 
 def test_key_set_unchanged():
     expected = {
-        "mpvmode", "mpvstatus", "faultmsg",
+        "mpvmode", "mpvstatus", "faultmsg", "faultcode",
         "pv1volt", "pv1curr", "pv1power", "pv2volt", "pv2curr", "pv2power",
         "pv3volt", "pv3curr", "pv3power", "busvolt", "invtempc", "gfci",
         *(f"l{p}{k}" for p in (1, 2, 3) for k in ("volt", "curr", "freq", "dci", "power", "pf")),
@@ -69,6 +69,30 @@ def test_key_set_unchanged():
         "todayhour", "totalhour", "errorcount", "datetime", "power", "pf",
     }  # fmt: skip
     assert expected <= set(decode.decode_realtime(regs()))
+
+
+def test_fault_bits_per_r6_table():
+    d = decode.decode_realtime(regs(**{"0x4007": 0x8000}))  # MFaultMSG bit 31
+    assert d["faultcode"] == "00000000 80000000 00000000"
+    assert d["faultmsg"] == "Code 81: Lost Communication D<->C"
+    d = decode.decode_realtime(
+        regs(**{"0x4006": 0x0001, "0x400A": 0x0004})
+    )  # H bit0, M2 bit2
+    assert (
+        d["faultmsg"]
+        == "Code 50: Lost Com.H<->M Err, Code 03: Master Temperature High Error"
+    )
+
+
+def test_unknown_fault_bit_still_shows_raw():
+    d = decode.decode_realtime(regs(**{"0x4006": 0x0100}))  # 0x4005 bit 8: reserved
+    assert d["faultcode"] == "00000100 00000000 00000000"
+    assert d["faultmsg"] == ""
+
+
+def test_no_fault():
+    d = decode.decode_realtime(regs())
+    assert d["faultcode"] == "00000000 00000000 00000000" and d["faultmsg"] == ""
 
 
 def test_fixture_from_real_inverter():
