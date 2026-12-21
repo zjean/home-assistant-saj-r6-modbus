@@ -113,6 +113,14 @@ def test_fixture_from_real_inverter():
     assert d["totalenergy"] > 0
 
 
+def test_decode_realtime_needs_only_up_to_last_address():
+    # The hub reads 0x4000..REALTIME_LAST_ADDRESS, not the whole 246-register block.
+    n = decode.REALTIME_LAST_ADDRESS - 0x4000 + 1
+    assert n == 199
+    short = regs(**{"0x40C5": 0x0001, "0x40C6": 0x86A0})[:n]
+    assert decode.decode_realtime(short)["totalenergy"] == 1000.0
+
+
 def test_decode_settings():
     assert decode.decode_settings([1000]) == {"limitpower": 100.0}
     assert decode.decode_settings([1100]) == {"limitpower": 110.0}

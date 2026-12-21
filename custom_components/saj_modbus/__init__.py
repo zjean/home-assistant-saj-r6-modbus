@@ -10,8 +10,10 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .const import (
     ATTR_MANUFACTURER,
+    CONF_UNIT_ID,
     DEFAULT_NAME,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_UNIT_ID,
     DOMAIN,
 )
 from .hub import SAJModbusHub
@@ -24,12 +26,15 @@ PLATFORMS = ["sensor", "number", "switch"]
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up a SAJ modbus entry from a config entry."""
-    host = entry.data.get(CONF_HOST)
+    # Options (set later via "Configure") override what was entered at setup.
+    config = {**entry.data, **entry.options}
+    host = config[CONF_HOST]
     name = entry.data.get(CONF_NAME, DEFAULT_NAME)
-    port = entry.data.get(CONF_PORT)
-    scan_interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+    port = int(config[CONF_PORT])
+    scan_interval = int(config.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL))
+    unit_id = int(config.get(CONF_UNIT_ID, DEFAULT_UNIT_ID))
 
-    hub = SAJModbusHub(hass, name, host, port, scan_interval)
+    hub = SAJModbusHub(hass, name, host, port, scan_interval, unit_id)
 
     device_info = {
         "identifiers": {(DOMAIN, name)},

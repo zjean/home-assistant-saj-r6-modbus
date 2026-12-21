@@ -7,12 +7,14 @@
           "host": "The ip-address of your SAJ Inverter modbus device",
           "name": "The prefix to be used for your SAJ Inverter sensors",
           "port": "The TCP port on which to connect to the SAJ Inverter",
-          "scan_interval": "The polling frequency of the modbus registers in seconds"
+          "scan_interval": "The polling frequency of the modbus registers in seconds",
+          "unit_id": "Modbus unit id (1 by default; try 0 if a SAJ AIO3 module does not answer)"
         }
       }
     },
     "error": {
-      "already_configured": "Device is already configured"
+      "already_configured": "Device is already configured",
+      "invalid_host": "Invalid host or IP address"
     },
     "abort": {
       "already_configured": "Device is already configured",
@@ -23,9 +25,15 @@
     "step": {
       "init": {
         "data": {
-          "scan_interval": "The polling frequency of the modbus registers in seconds"
+          "scan_interval": "The polling frequency of the modbus registers in seconds",
+          "host": "The ip-address of your SAJ Inverter modbus device",
+          "port": "The TCP port on which to connect to the SAJ Inverter",
+          "unit_id": "Modbus unit id (1 by default; try 0 if a SAJ AIO3 module does not answer)"
         }
       }
+    },
+    "error": {
+      "invalid_host": "Invalid host or IP address"
     }
   },
   "services": {

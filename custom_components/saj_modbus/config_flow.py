@@ -18,7 +18,21 @@ from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT, CONF_SCAN_INTER
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import DEFAULT_NAME, DEFAULT_PORT, DEFAULT_SCAN_INTERVAL, DOMAIN
+from .const import (
+    CONF_UNIT_ID,
+    DEFAULT_NAME,
+    DEFAULT_PORT,
+    DEFAULT_SCAN_INTERVAL,
+    DEFAULT_UNIT_ID,
+    DOMAIN,
+)
+
+# Modbus unit (slave) id: 1 is the SAJ default; the SAJ AIO3 module may answer on 0.
+UNIT_ID_SELECTOR = selector.NumberSelector(
+    selector.NumberSelectorConfig(
+        min=0, max=247, step=1, mode=selector.NumberSelectorMode.BOX
+    )
+)
 
 
 def host_valid(host: str) -> bool:
@@ -40,7 +54,7 @@ class SAJModbusConfigFlow(ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         """Get the options flow for this handler."""
-        return SAJModbusOptionsFlowHandler(config_entry)
+        return SAJModbusOptionsFlowHandler()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -72,6 +86,7 @@ class SAJModbusConfigFlow(ConfigFlow, domain=DOMAIN):
                 ): selector.NumberSelector(
                     selector.NumberSelectorConfig(min=1, max=600, step=1)
                 ),
+                vol.Optional(CONF_UNIT_ID, default=DEFAULT_UNIT_ID): UNIT_ID_SELECTOR,
             }
         )
 
@@ -81,11 +96,7 @@ class SAJModbusConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class SAJModbusOptionsFlowHandler(OptionsFlow):
-    """SAJ Modbus options flow handler."""
-
-    def __init__(self, config_entry: ConfigEntry) -> None:
-        """Initialize options flow."""
-        self.config_entry = config_entry
+    """SAJ Modbus options flow handler (HA provides self.config_entry)."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -98,23 +109,23 @@ class SAJModbusOptionsFlowHandler(OptionsFlow):
             else:
                 return self.async_create_entry(title="", data=user_input)
 
+        current = {**self.config_entry.data, **self.config_entry.options}
         options_schema = vol.Schema(
             {
+                vol.Required(CONF_HOST, default=current.get(CONF_HOST)): str,
                 vol.Required(
-                    CONF_HOST, default=self.config_entry.data.get(CONF_HOST)
-                ): str,
-                vol.Required(
-                    CONF_PORT,
-                    default=self.config_entry.data.get(CONF_PORT, DEFAULT_PORT),
+                    CONF_PORT, default=current.get(CONF_PORT, DEFAULT_PORT)
                 ): int,
                 vol.Optional(
                     CONF_SCAN_INTERVAL,
-                    default=self.config_entry.options.get(
-                        CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
-                    ),
+                    default=current.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
                 ): selector.NumberSelector(
                     selector.NumberSelectorConfig(min=1, max=600, step=1)
                 ),
+                vol.Optional(
+                    CONF_UNIT_ID,
+                    default=current.get(CONF_UNIT_ID, DEFAULT_UNIT_ID),
+                ): UNIT_ID_SELECTOR,
             }
         )
 

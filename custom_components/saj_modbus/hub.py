@@ -14,6 +14,8 @@ from pymodbus.pdu import ModbusPDU
 
 from .const import DOMAIN
 from .decode import (
+    REALTIME_ADDRESS,
+    REALTIME_LAST_ADDRESS,
     SETTINGS_ADDRESS,
     decode_inverter_info,
     decode_realtime,
@@ -37,6 +39,7 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
         host: str,
         port: int,
         scan_interval: int,
+        unit_id: int,
     ) -> None:
         """Initialize the Modbus hub."""
         super().__init__(
@@ -46,7 +49,10 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
             update_interval=timedelta(seconds=scan_interval),
         )
 
-        self._client = ModbusTcpClient(host=host, port=port, timeout=5)
+        # One retry per request: a slow WiFi gateway (SAJ AIO3) gets a second chance,
+        # but a silent inverter fails the poll in ~10 s per request instead of ~20 s.
+        self._client = ModbusTcpClient(host=host, port=port, timeout=5, retries=1)
+        self._unit = unit_id
         self._lock = threading.Lock()
         self.inverter_data: dict[str, int | float | str] = {}
         self._power_on_off: bool = False
@@ -71,11 +77,11 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
             realtime_data = await self.hass.async_add_executor_job(
                 self.read_modbus_r6_realtime_data
             )
-            power_state = await self.hass.async_add_executor_job(
-                self.read_modbus_inverter_power_state
-            )
             settings = await self.hass.async_add_executor_job(
                 self.read_modbus_r6_settings
+            )
+            power_state = await self.hass.async_add_executor_job(
+                self.read_modbus_inverter_power_state
             )
             combined_data = {
                 **self.inverter_data,
@@ -102,23 +108,23 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
         with self._lock:
             self._client.close()
 
-    def _read_holding_registers(self, unit, address, count):
+    def _read_holding_registers(self, address: int, count: int) -> ModbusPDU:
         """Read holding registers."""
         with self._lock:
             return self._client.read_holding_registers(
-                address=address, count=count, device_id=unit
+                address=address, count=count, device_id=self._unit
             )
 
-    def _write_registers(self, unit: int, address: int, values: list[int]) -> ModbusPDU:
+    def _write_registers(self, address: int, values: list[int]) -> ModbusPDU:
         """Write registers."""
         with self._lock:
             return self._client.write_registers(
-                address=address, values=values, device_id=unit
+                address=address, values=values, device_id=self._unit
             )
 
     def read_modbus_inverter_data(self) -> dict[str, int | float | str]:
         """Read data about inverter."""
-        inverter_data = self._read_holding_registers(unit=1, address=0x8F00, count=29)
+        inverter_data = self._read_holding_registers(address=0x8F00, count=29)
         if inverter_data.isError():
             _LOGGER.debug("Error reading inverter data")
             return {}
@@ -128,12 +134,20 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
         self,
     ) -> dict[str, int | float | str | datetime | None]:
         """Read realtime data from inverter."""
-        # Read in two batches due to Modbus limit of 125 registers
-        first_read = self._read_holding_registers(unit=1, address=0x4000, count=125)
-        second_read = self._read_holding_registers(unit=1, address=0x407D, count=121)
-
-        if first_read.isError() or second_read.isError():
-            return {}
+        # Two reads (Modbus limit: 125 registers per request), only up to the last
+        # register decoded, to keep each response short on a slow gateway.
+        first_count = 125
+        second_address = REALTIME_ADDRESS + first_count
+        first_read = self._read_holding_registers(REALTIME_ADDRESS, first_count)
+        if first_read.isError():
+            raise ModbusException(f"Error response reading realtime data: {first_read}")
+        second_read = self._read_holding_registers(
+            second_address, REALTIME_LAST_ADDRESS - second_address + 1
+        )
+        if second_read.isError():
+            raise ModbusException(
+                f"Error response reading realtime data: {second_read}"
+            )
 
         data = decode_realtime(first_read.registers + second_read.registers)
         faultcode = data["faultcode"]
@@ -147,7 +161,13 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
 
     def read_modbus_inverter_power_state(self) -> dict[str, bool]:
         """Read the power state from the inverter."""
-        power_state_data = self._read_holding_registers(unit=1, address=0x1037, count=1)
+        # 0x1037 is not an R6 3-15K register (protocol 4.3.1); a timeout here must
+        # not fail the whole poll. Moves to 0x340C in plan Task 5.
+        try:
+            power_state_data = self._read_holding_registers(address=0x1037, count=1)
+        except (ConnectionException, ModbusException) as ex:
+            _LOGGER.debug("Error reading power state data: %s", ex)
+            return {}
         if power_state_data.isError():
             _LOGGER.debug("Error reading power state data")
             return {}
@@ -157,9 +177,7 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
     def read_modbus_r6_settings(self) -> dict[str, float]:
         """Read the power limit setting from the inverter."""
         try:
-            data = self._read_holding_registers(
-                unit=1, address=SETTINGS_ADDRESS, count=1
-            )
+            data = self._read_holding_registers(address=SETTINGS_ADDRESS, count=1)
         except (ConnectionException, ModbusException) as ex:
             _LOGGER.debug("Error reading settings data: %s", ex)
             return {}
@@ -171,7 +189,7 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
     def _write_limit_power_sync(self, value: float) -> bool:
         """Write the power limit to the inverter."""
         response = self._write_registers(
-            unit=1, address=SETTINGS_ADDRESS, values=[encode_limit(value)]
+            address=SETTINGS_ADDRESS, values=[encode_limit(value)]
         )
         if response.isError():
             _LOGGER.error("Failed to set limitpower")
@@ -183,9 +201,7 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
         # According to the documentation, address 0x1037 is used for remote power on/off
         # 0: power off, 1: power on
         register_value = 1 if value else 0
-        response = self._write_registers(
-            unit=1, address=0x1037, values=[register_value]
-        )
+        response = self._write_registers(address=0x1037, values=[register_value])
         if response.isError():
             _LOGGER.error("Failed to set power on/off")
             return False
@@ -225,7 +241,7 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
             (date_time.hour << 8) + date_time.minute,
             (date_time.second << 8),
         ]
-        response = self._write_registers(unit=1, address=0x8020, values=values)
+        response = self._write_registers(address=0x8020, values=values)
         if response.isError():
             raise ModbusException("Error setting date and time")
 

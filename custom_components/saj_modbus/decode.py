@@ -59,10 +59,14 @@ def decode_inverter_info(regs: list[int]) -> dict[str, int | float | str]:
     }
 
 
+REALTIME_ADDRESS = 0x4000
+REALTIME_LAST_ADDRESS = 0x40C6  # low word of Total_PVEnergy, the last register decoded
+
+
 def decode_realtime(
     regs: list[int],
 ) -> dict[str, int | float | str | datetime | None]:
-    """Decode the 246 registers from 0x4000 (index = address - 0x4000)."""
+    """Decode registers 0x4000..REALTIME_LAST_ADDRESS (index = address - 0x4000)."""
     data: dict[str, int | float | str | datetime | None] = {}
     mpvmode = regs[4]  # 0x4004
     data["mpvmode"] = mpvmode
