@@ -8,14 +8,33 @@ def to_signed(value: int) -> int:
     return value - 0x10000 if value >= 0x8000 else value
 
 
-def decode_faults(h: int, m: int, m2: int) -> list[str]:
+def decode_faults(
+    display_faults: int, master_faults: int, master2_faults: int
+) -> list[str]:
     """Messages for the 0x4005, 0x4007 and 0x4009 fault words, bits ascending."""
     return [
         f"Code {code:02d}: {name}"
-        for word, table in ((h, R6_HFAULT), (m, R6_MFAULT), (m2, R6_MFAULT2))
+        for word, table in (
+            (display_faults, R6_HFAULT),
+            (master_faults, R6_MFAULT),
+            (master2_faults, R6_MFAULT2),
+        )
         for bit, (code, name) in sorted(table.items())
         if word >> bit & 1
     ]
+
+
+def fault_transition(previous: str | None, current: str) -> str | None:
+    """Return what to log when the fault code goes from previous to current.
+
+    "fault" for a new non-zero code, "cleared" when faults go away after an
+    earlier poll, None when nothing changed (or the first poll is fault-free).
+    """
+    if current == previous:
+        return None
+    if current.strip("0 "):  # any non-zero fault word
+        return "fault"
+    return "cleared" if previous is not None else None
 
 
 def decode_datetime(regs: list[int]) -> datetime | None:
@@ -36,8 +55,12 @@ def decode_datetime(regs: list[int]) -> datetime | None:
         return None
 
 
+INFO_ADDRESS = 0x8F00  # device info block: type, serial, versions
+INFO_COUNT = 29
+
+
 def decode_inverter_info(regs: list[int]) -> dict[str, int | float | str]:
-    """Decode the 29 registers from 0x8F00."""
+    """Decode the INFO_COUNT registers from INFO_ADDRESS."""
 
     def text(start: int, end: int) -> str:
         return "".join(
@@ -73,9 +96,9 @@ def decode_realtime(
     data["mpvstatus"] = DEVICE_STATUSSES.get(mpvmode, "Unknown")
 
     # Fault words (UInt32, high word first): 0x4005, 0x4007, 0x4009
-    h, m, m2 = (regs[i] << 16 | regs[i + 1] for i in (5, 7, 9))
-    data["faultmsg"] = ", ".join(decode_faults(h, m, m2))[:254]
-    data["faultcode"] = f"{h:08X} {m:08X} {m2:08X}"
+    words = [regs[i] << 16 | regs[i + 1] for i in (5, 7, 9)]
+    data["faultmsg"] = ", ".join(decode_faults(*words))[:254]
+    data["faultcode"] = " ".join(f"{w:08X}" for w in words)
 
     # PV
     for n, base in ((1, 113), (2, 116), (3, 119)):  # 0x4071, 0x4074, 0x4077

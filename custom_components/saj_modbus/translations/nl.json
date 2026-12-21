@@ -59,11 +59,6 @@
         "name": "Vermogenslimiet"
       }
     },
-    "switch": {
-      "poweronoff": {
-        "name": "Aan/uit"
-      }
-    },
     "sensor": {
       "todayenergy": {
         "name": "Opbrengst vandaag"

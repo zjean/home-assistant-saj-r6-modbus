@@ -43,6 +43,11 @@ def test_datetime_rejects_bad_year():
     assert (dt.year, dt.second) == (2015, 12)
 
 
+def test_datetime_rejects_impossible_date():
+    # Year is plausible, month 13 is not: the ValueError branch.
+    assert decode.decode_datetime([2024, 0x0D01, 0, 0]) is None
+
+
 def test_invalid_clock_does_not_break_decode():
     d = decode.decode_realtime(regs(**{"0x4071": 3005}))
     assert d["datetime"] is None
@@ -131,6 +136,7 @@ def test_encode_limit():
     assert decode.encode_limit(100) == 1000
     assert decode.encode_limit(55.5) == 555
     assert decode.encode_limit(0) == 0
+    assert decode.encode_limit(110) == 1100
 
 
 def test_encode_limit_rejects_out_of_range():
@@ -140,6 +146,16 @@ def test_encode_limit_rejects_out_of_range():
         except ValueError:
             continue
         raise AssertionError(f"accepted {bad}")
+
+
+def test_fault_transition():
+    ok, fault = "00000000 00000000 00000000", "00000000 00000001 00000000"
+    assert decode.fault_transition(None, ok) is None  # first poll, healthy
+    assert decode.fault_transition(None, fault) == "fault"
+    assert decode.fault_transition(ok, fault) == "fault"
+    assert decode.fault_transition(fault, fault) is None  # no repeat log
+    assert decode.fault_transition(fault, ok) == "cleared"
+    assert decode.fault_transition(ok, ok) is None
 
 
 if __name__ == "__main__":

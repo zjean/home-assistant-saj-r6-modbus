@@ -30,7 +30,7 @@ from .const import (
     DEFAULT_UNIT_ID,
     DOMAIN,
 )
-from .decode import decode_inverter_info
+from .decode import INFO_ADDRESS, INFO_COUNT, decode_inverter_info
 
 # Modbus unit (slave) id: 1 is the SAJ default; the SAJ AIO3 module may answer on 0.
 UNIT_ID_SELECTOR = selector.NumberSelector(
@@ -50,7 +50,7 @@ def host_valid(host: str) -> bool:
         return all(x and not disallowed.search(x) for x in host.split("."))
 
 
-async def _async_read_serial(hass: HomeAssistant, user_input: dict[str, Any]) -> str:
+async def async_read_serial(hass: HomeAssistant, user_input: dict[str, Any]) -> str:
     """Return the inverter's serial number; raise CannotConnect if it is not read."""
 
     def read() -> str:
@@ -59,8 +59,8 @@ async def _async_read_serial(hass: HomeAssistant, user_input: dict[str, Any]) ->
         )
         try:
             response = client.read_holding_registers(
-                address=0x8F00,
-                count=29,
+                address=INFO_ADDRESS,
+                count=INFO_COUNT,
                 device_id=int(user_input.get(CONF_UNIT_ID, DEFAULT_UNIT_ID)),
             )
         except ModbusException as ex:
@@ -72,6 +72,15 @@ async def _async_read_serial(hass: HomeAssistant, user_input: dict[str, Any]) ->
         return decode_inverter_info(response.registers)["sn"].strip()
 
     return await hass.async_add_executor_job(read)
+
+
+def connection_changed(current: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Return True when host, port or unit id differ from the current config."""
+    # int(): the number selector returns 1.0 where the entry may hold 1.
+    return new[CONF_HOST] != current.get(CONF_HOST) or any(
+        int(new.get(key, default)) != int(current.get(key, default))
+        for key, default in ((CONF_PORT, DEFAULT_PORT), (CONF_UNIT_ID, DEFAULT_UNIT_ID))
+    )
 
 
 class CannotConnect(HomeAssistantError):
@@ -104,7 +113,7 @@ class SAJModbusConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors[CONF_HOST] = "invalid_host"
             else:
                 try:
-                    serial = await _async_read_serial(self.hass, user_input)
+                    serial = await async_read_serial(self.hass, user_input)
                 except CannotConnect:
                     errors["base"] = "cannot_connect"
                 else:
@@ -144,16 +153,22 @@ class SAJModbusOptionsFlowHandler(OptionsFlowWithReload):
         """Manage the options."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            current = {**self.config_entry.data, **self.config_entry.options}
             if not host_valid(user_input[CONF_HOST]):
                 errors[CONF_HOST] = "invalid_host"
+            elif not connection_changed(current, user_input):
+                # Only the scan interval changed: no need to wake the inverter.
+                return self.async_create_entry(title="", data=user_input)
             else:
                 try:
-                    serial = await _async_read_serial(self.hass, user_input)
+                    serial = await async_read_serial(self.hass, user_input)
                 except CannotConnect:
                     errors["base"] = "cannot_connect"
                 else:
                     # Entities are keyed on the serial: refuse a different inverter.
-                    if serial != self.config_entry.unique_id:
+                    # No unique_id yet: the entry migrates to this serial on reload.
+                    expected = self.config_entry.unique_id
+                    if expected is not None and serial != expected:
                         errors["base"] = "wrong_device"
                     else:
                         return self.async_create_entry(title="", data=user_input)

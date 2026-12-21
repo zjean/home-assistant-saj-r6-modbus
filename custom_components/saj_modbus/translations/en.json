@@ -59,11 +59,6 @@
         "name": "Limit power"
       }
     },
-    "switch": {
-      "poweronoff": {
-        "name": "Power"
-      }
-    },
     "sensor": {
       "todayenergy": {
         "name": "Power generation on current day"
