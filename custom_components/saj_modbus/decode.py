@@ -205,3 +205,18 @@ R6_MFAULT2 = {  # 0x4009 master 2
     30: (31, "Master ISO Error"),
     31: (32, "Master Bus Voltage Balance Error"),
 }
+
+
+SETTINGS_ADDRESS = 0x340B  # PowerLimited, UInt16, raw 1000 = 100 %
+
+
+def decode_settings(regs: list[int]) -> dict[str, float]:
+    """Decode the settings block starting at SETTINGS_ADDRESS."""
+    return {"limitpower": regs[0] / 10}
+
+
+def encode_limit(percent: float) -> int:
+    """Encode a power limit in percent (0..110) to the register value."""
+    if not 0 <= percent <= 110:
+        raise ValueError(f"power limit {percent} outside 0..110 %")
+    return round(percent * 10)

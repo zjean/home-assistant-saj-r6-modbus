@@ -106,6 +106,27 @@ def test_fixture_from_real_inverter():
     assert d["totalenergy"] > 0
 
 
+def test_decode_settings():
+    assert decode.decode_settings([1000]) == {"limitpower": 100.0}
+    assert decode.decode_settings([1100]) == {"limitpower": 110.0}
+    assert decode.decode_settings([555]) == {"limitpower": 55.5}
+
+
+def test_encode_limit():
+    assert decode.encode_limit(100) == 1000
+    assert decode.encode_limit(55.5) == 555
+    assert decode.encode_limit(0) == 0
+
+
+def test_encode_limit_rejects_out_of_range():
+    for bad in (-1, 110.1, 120):
+        try:
+            decode.encode_limit(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted {bad}")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:

@@ -39,6 +39,7 @@ NUMBER_TYPES: dict[str, list[SajModbusNumberEntityDescription]] = {
         name="Limit Power",
         native_max_value=110,
         native_min_value=0,
+        native_step=0.1,
         key="limitpower",
         icon="mdi:solar-power",
         native_unit_of_measurement="%",

@@ -13,7 +13,13 @@ from pymodbus.exceptions import ConnectionException, ModbusException
 from pymodbus.pdu import ModbusPDU
 
 from .const import DOMAIN
-from .decode import decode_inverter_info, decode_realtime
+from .decode import (
+    SETTINGS_ADDRESS,
+    decode_inverter_info,
+    decode_realtime,
+    decode_settings,
+    encode_limit,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -40,7 +46,6 @@ class SAJModbusHub(DataUpdateCoordinator[dict[str, int | float | str]]):
         self._client = ModbusTcpClient(host=host, port=port, timeout=5)
         self._lock = threading.Lock()
         self.inverter_data: dict[str, int | float | str] = {}
-        self._power_limit: float = 220.0
         self._power_on_off: bool = False
 
     async def async_setup(self) -> None:
@@ -65,8 +70,15 @@ class SAJModbusHub(DataUpdateCoordinator[dict[str, int | float | str]]):
             power_state = await self.hass.async_add_executor_job(
                 self.read_modbus_inverter_power_state
             )
-            combined_data = {**self.inverter_data, **realtime_data, **power_state}
-            combined_data["limitpower"] = self._power_limit
+            settings = await self.hass.async_add_executor_job(
+                self.read_modbus_r6_settings
+            )
+            combined_data = {
+                **self.inverter_data,
+                **realtime_data,
+                **power_state,
+                **settings,
+            }
             combined_data["poweronoff"] = self._power_on_off
             return combined_data
         except (ConnectionException, ModbusException) as ex:
@@ -135,10 +147,18 @@ class SAJModbusHub(DataUpdateCoordinator[dict[str, int | float | str]]):
         self._power_on_off = power_state_data.registers[0] == 1
         return {"poweronoff": self._power_on_off}
 
+    def read_modbus_r6_settings(self) -> dict[str, float]:
+        """Read the power limit setting from the inverter."""
+        data = self._read_holding_registers(unit=1, address=SETTINGS_ADDRESS, count=1)
+        if data.isError():
+            _LOGGER.debug("Error reading settings data")
+            return {}
+        return decode_settings(data.registers)
+
     def _write_limit_power_sync(self, value: float) -> bool:
         """Write the power limit to the inverter."""
         response = self._write_registers(
-            unit=1, address=0x801F, values=[int(value * 10)]
+            unit=1, address=SETTINGS_ADDRESS, values=[encode_limit(value)]
         )
         if response.isError():
             _LOGGER.error("Failed to set limitpower")
@@ -175,7 +195,6 @@ class SAJModbusHub(DataUpdateCoordinator[dict[str, int | float | str]]):
             return False
 
         if await self.hass.async_add_executor_job(self._write_limit_power_sync, value):
-            self._power_limit = value
             if self.data:
                 new_data = self.data.copy()
                 new_data["limitpower"] = value
