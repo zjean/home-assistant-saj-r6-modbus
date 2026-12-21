@@ -5,7 +5,6 @@
         "title": "Definieer uw SAJ Inverter modbus-verbinding",
         "data": {
           "host": "Het ip-adres van uw SAJ-omvormer modbus apparaat",
-          "name": "Het voorvoegsel dat moet worden gebruikt voor uw SAJ-sensoren",
           "port": "De TCP-poort waarop verbinding moet worden gemaakt met de SAJ-omvormer",
           "scan_interval": "De polling-frequentie van de modbus registratie in seconden",
           "unit_id": "Modbus unit-id (standaard 1; probeer 0 als een SAJ AIO3-module niet antwoordt)"
@@ -13,12 +12,12 @@
       }
     },
     "error": {
-      "already_configured": "Apparaat is al geconfigureerd",
-      "invalid_host": "Ongeldige host of IP-adres"
+      "cannot_connect": "Kan geen verbinding maken met de omvormer",
+      "invalid_host": "Ongeldige host of IP-adres",
+      "no_serial": "De omvormer gaf geen serienummer terug"
     },
     "abort": {
-      "already_configured": "Apparaat is al geconfigureerd",
-      "reconfigure_successful": "Configuratie succesvol bijgewerkt!"
+      "already_configured": "Apparaat is al geconfigureerd"
     }
   },
   "options": {
@@ -33,7 +32,9 @@
       }
     },
     "error": {
-      "invalid_host": "Ongeldige host of IP-adres"
+      "cannot_connect": "Kan geen verbinding maken met de omvormer",
+      "invalid_host": "Ongeldige host of IP-adres",
+      "wrong_device": "Op dit adres antwoordt een andere omvormer (serienummer) dan de geconfigureerde"
     }
   },
   "services": {
@@ -49,6 +50,197 @@
           "name": "Datum en tijd",
           "description": "De datum en tijd die op de omvormer ingesteld zullen worden."
         }
+      }
+    }
+  },
+  "entity": {
+    "number": {
+      "limitpower": {
+        "name": "Vermogenslimiet"
+      }
+    },
+    "switch": {
+      "poweronoff": {
+        "name": "Aan/uit"
+      }
+    },
+    "sensor": {
+      "todayenergy": {
+        "name": "Opbrengst vandaag"
+      },
+      "monthenergy": {
+        "name": "Opbrengst deze maand"
+      },
+      "yearenergy": {
+        "name": "Opbrengst dit jaar"
+      },
+      "totalenergy": {
+        "name": "Totale opbrengst"
+      },
+      "todayhour": {
+        "name": "Bedrijfsuren vandaag"
+      },
+      "totalhour": {
+        "name": "Totale bedrijfsuren"
+      },
+      "devtype": {
+        "name": "Apparaattype"
+      },
+      "subtype": {
+        "name": "Subtype"
+      },
+      "commver": {
+        "name": "Versie communicatieprotocol"
+      },
+      "sn": {
+        "name": "Serienummer"
+      },
+      "pc": {
+        "name": "Productcode"
+      },
+      "dv": {
+        "name": "Softwareversie display"
+      },
+      "mcv": {
+        "name": "Softwareversie hoofdcontroller"
+      },
+      "scv": {
+        "name": "Softwareversie hulpcontroller"
+      },
+      "disphwversion": {
+        "name": "Hardwareversie displaykaart"
+      },
+      "ctrlhwversion": {
+        "name": "Hardwareversie besturingskaart"
+      },
+      "powerhwversion": {
+        "name": "Hardwareversie vermogenskaart"
+      },
+      "mpvstatus": {
+        "name": "Omvormerstatus"
+      },
+      "mpvmode": {
+        "name": "Werkmodus omvormer"
+      },
+      "faultmsg": {
+        "name": "Foutmelding omvormer"
+      },
+      "faultcode": {
+        "name": "Foutcode (ruw)"
+      },
+      "datetime": {
+        "name": "Datum en tijd omvormer"
+      },
+      "pv1volt": {
+        "name": "PV1 spanning"
+      },
+      "pv1curr": {
+        "name": "PV1 totale stroom"
+      },
+      "pv1power": {
+        "name": "PV1 vermogen"
+      },
+      "pv2volt": {
+        "name": "PV2 spanning"
+      },
+      "pv2curr": {
+        "name": "PV2 totale stroom"
+      },
+      "pv2power": {
+        "name": "PV2 vermogen"
+      },
+      "pv3volt": {
+        "name": "PV3 spanning"
+      },
+      "pv3curr": {
+        "name": "PV3 totale stroom"
+      },
+      "pv3power": {
+        "name": "PV3 vermogen"
+      },
+      "busvolt": {
+        "name": "Busspanning"
+      },
+      "invtempc": {
+        "name": "Temperatuur omvormer"
+      },
+      "gfci": {
+        "name": "Lekstroom (GFCI)"
+      },
+      "power": {
+        "name": "Totaal actief uitgangsvermogen"
+      },
+      "pf": {
+        "name": "Totale arbeidsfactor"
+      },
+      "l1volt": {
+        "name": "L1 spanning"
+      },
+      "l1curr": {
+        "name": "L1 stroom"
+      },
+      "l1freq": {
+        "name": "L1 frequentie"
+      },
+      "l1dci": {
+        "name": "L1 DC-component"
+      },
+      "l1power": {
+        "name": "L1 vermogen"
+      },
+      "l1pf": {
+        "name": "L1 arbeidsfactor"
+      },
+      "l2volt": {
+        "name": "L2 spanning"
+      },
+      "l2curr": {
+        "name": "L2 stroom"
+      },
+      "l2freq": {
+        "name": "L2 frequentie"
+      },
+      "l2dci": {
+        "name": "L2 DC-component"
+      },
+      "l2power": {
+        "name": "L2 vermogen"
+      },
+      "l2pf": {
+        "name": "L2 arbeidsfactor"
+      },
+      "l3volt": {
+        "name": "L3 spanning"
+      },
+      "l3curr": {
+        "name": "L3 stroom"
+      },
+      "l3freq": {
+        "name": "L3 frequentie"
+      },
+      "l3dci": {
+        "name": "L3 DC-component"
+      },
+      "l3power": {
+        "name": "L3 vermogen"
+      },
+      "l3pf": {
+        "name": "L3 arbeidsfactor"
+      },
+      "iso1": {
+        "name": "PV1+ ISO"
+      },
+      "iso2": {
+        "name": "PV2+ ISO"
+      },
+      "iso3": {
+        "name": "PV3+ ISO"
+      },
+      "iso4": {
+        "name": "PV- ISO"
+      },
+      "errorcount": {
+        "name": "Aantal fouten"
       }
     }
   }

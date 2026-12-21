@@ -1,70 +1,44 @@
-"""Sensor Platform Device for SAJ R5 Inverter Modbus."""
+"""Sensor platform for the SAJ R6 Inverter Modbus integration."""
 
 from __future__ import annotations
 
-import logging
-
 from homeassistant.components.sensor import SensorEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import (
-    COUNTER_SENSOR_TYPES,
-    SENSOR_TYPES,
-    SajModbusSensorEntityDescription,
-)
-from .hub import SAJModbusHub
+from .const import COUNTER_SENSOR_TYPES, SENSOR_TYPES, SajModbusSensorEntityDescription
+from .entity import SajEntity
+from .hub import SAJConfigEntry
 
-_LOGGER = logging.getLogger(__name__)
+# The coordinator polls; entities only read its data.
+PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    entry: SAJConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up sensor entities from a config entry."""
-    # Retrieve the hub and device_info from the central runtime_data.
-    hub: SAJModbusHub = entry.runtime_data["hub"]
-    device_info = entry.runtime_data["device_info"]
-
-    entities = []
-    for sensor_description in SENSOR_TYPES.values():
-        entities.append(SajSensor(hub, device_info, sensor_description))
-    for sensor_description in COUNTER_SENSOR_TYPES.values():
-        entities.append(SajCounterSensor(hub, device_info, sensor_description))
-
-    async_add_entities(entities)
+    hub = entry.runtime_data
+    async_add_entities(
+        [SajSensor(hub, description) for description in SENSOR_TYPES.values()]
+        + [
+            SajCounterSensor(hub, description)
+            for description in COUNTER_SENSOR_TYPES.values()
+        ]
+    )
 
 
-class SajSensor(CoordinatorEntity[SAJModbusHub], SensorEntity):
+class SajSensor(SajEntity, SensorEntity):
     """Representation of an SAJ Modbus sensor."""
 
     entity_description: SajModbusSensorEntityDescription
 
-    def __init__(
-        self,
-        hub: SAJModbusHub,
-        device_info,
-        description: SajModbusSensorEntityDescription,
-    ) -> None:
-        """Initialize the sensor."""
-        super().__init__(coordinator=hub)
-        self._attr_device_info = device_info
-        self.entity_description = description
-        self._attr_unique_id = f"{hub.name}_{self.entity_description.key}"
-
-    @property
-    def name(self) -> str:
-        """Return the name."""
-        return f"{self.coordinator.name} {self.entity_description.name}"
-
     @property
     def native_value(self):
         """Return the native value of the sensor."""
-        return self.coordinator.data.get(self.entity_description.key, None)
+        return self.coordinator.data.get(self.entity_description.key)
 
 
 class SajCounterSensor(SajSensor):
@@ -72,7 +46,7 @@ class SajCounterSensor(SajSensor):
 
     @property
     def native_value(self):
-        """Return the value of the sensor."""
-        if self.coordinator.data and self.coordinator.data.get("mpvmode") in (1, 2):
+        """Return the value only while the inverter reports a PV mode."""
+        if self.coordinator.data.get("mpvmode") in (1, 2):
             return self.coordinator.data.get(self.entity_description.key)
         return None

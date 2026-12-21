@@ -5,7 +5,8 @@ import threading
 from datetime import datetime, timedelta
 
 from homeassistant.components.number import DOMAIN as NUMBER_DOMAIN
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from pymodbus.client import ModbusTcpClient
@@ -28,6 +29,8 @@ _LOGGER = logging.getLogger(__name__)
 
 InverterData = dict[str, int | float | str | bool | datetime | None]
 
+type SAJConfigEntry = ConfigEntry[SAJModbusHub]
+
 
 class SAJModbusHub(DataUpdateCoordinator[InverterData]):
     """Thread safe wrapper class for pymodbus."""
@@ -35,7 +38,7 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
     def __init__(
         self,
         hass: HomeAssistant,
-        name: str,
+        config_entry: SAJConfigEntry,
         host: str,
         port: int,
         scan_interval: int,
@@ -45,7 +48,8 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
         super().__init__(
             hass,
             _LOGGER,
-            name=name,
+            config_entry=config_entry,
+            name=config_entry.title,
             update_interval=timedelta(seconds=scan_interval),
         )
 
@@ -53,13 +57,15 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
         # but a silent inverter fails the poll in ~10 s per request instead of ~20 s.
         self._client = ModbusTcpClient(host=host, port=port, timeout=5, retries=1)
         self._unit = unit_id
+        # Inverter serial number, read by the config flow: keys the device and entities.
+        self.serial: str = config_entry.unique_id
         self._lock = threading.Lock()
         self.inverter_data: dict[str, int | float | str] = {}
         self._power_on_off: bool = False
         self._last_faultcode: str | None = None
 
-    async def async_setup(self) -> None:
-        """Fetch data that is needed only once."""
+    async def _async_setup(self) -> None:
+        """Fetch data that is needed only once (run by the first refresh)."""
         try:
             self.inverter_data = await self.hass.async_add_executor_job(
                 self.read_modbus_inverter_data
@@ -72,7 +78,7 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
         try:
             # If inverter_data is empty, fetch it.
             if not self.inverter_data:
-                await self.async_setup()
+                await self._async_setup()
 
             realtime_data = await self.hass.async_add_executor_job(
                 self.read_modbus_r6_realtime_data
@@ -94,13 +100,6 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
         except (ConnectionException, ModbusException) as ex:
             raise UpdateFailed(f"Failed to fetch realtime data: {ex}") from ex
         finally:
-            self.close()
-
-    @callback
-    def async_remove_listener(self, update_callback: CALLBACK_TYPE) -> None:
-        """Remove data update listener."""
-        super().async_remove_listener(update_callback)
-        if not self._listeners:
             self.close()
 
     def close(self) -> None:
@@ -249,7 +248,7 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
         """Return True if the limiter entity is disabled, False otherwise."""
         ent_reg = entity_registry.async_get(self.hass)
         limiter_entity_id = ent_reg.async_get_entity_id(
-            NUMBER_DOMAIN, DOMAIN, f"{self.name}_limitpower"
+            NUMBER_DOMAIN, DOMAIN, f"{self.serial}_limitpower"
         )
         if (
             limiter_entity_id is None

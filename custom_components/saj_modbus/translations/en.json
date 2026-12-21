@@ -5,7 +5,6 @@
         "title": "Define your SAJ Inverter modbus-connection",
         "data": {
           "host": "The ip-address of your SAJ Inverter modbus device",
-          "name": "The prefix to be used for your SAJ Inverter sensors",
           "port": "The TCP port on which to connect to the SAJ Inverter",
           "scan_interval": "The polling frequency of the modbus registers in seconds",
           "unit_id": "Modbus unit id (1 by default; try 0 if a SAJ AIO3 module does not answer)"
@@ -13,12 +12,12 @@
       }
     },
     "error": {
-      "already_configured": "Device is already configured",
-      "invalid_host": "Invalid host or IP address"
+      "cannot_connect": "Failed to connect to the inverter",
+      "invalid_host": "Invalid host or IP address",
+      "no_serial": "The inverter did not report a serial number"
     },
     "abort": {
-      "already_configured": "Device is already configured",
-      "reconfigure_successful": "Configuration updated successfully!"
+      "already_configured": "Device is already configured"
     }
   },
   "options": {
@@ -33,7 +32,9 @@
       }
     },
     "error": {
-      "invalid_host": "Invalid host or IP address"
+      "invalid_host": "Invalid host or IP address",
+      "cannot_connect": "Failed to connect to the inverter",
+      "wrong_device": "This address answers with a different inverter (serial number) than the one configured"
     }
   },
   "services": {
@@ -49,6 +50,197 @@
           "name": "Date and time",
           "description": "The date and time to be set on the inverter."
         }
+      }
+    }
+  },
+  "entity": {
+    "number": {
+      "limitpower": {
+        "name": "Limit power"
+      }
+    },
+    "switch": {
+      "poweronoff": {
+        "name": "Power"
+      }
+    },
+    "sensor": {
+      "todayenergy": {
+        "name": "Power generation on current day"
+      },
+      "monthenergy": {
+        "name": "Power generation in current month"
+      },
+      "yearenergy": {
+        "name": "Power generation in current year"
+      },
+      "totalenergy": {
+        "name": "Total power generation"
+      },
+      "todayhour": {
+        "name": "Daily working hours"
+      },
+      "totalhour": {
+        "name": "Total working hours"
+      },
+      "devtype": {
+        "name": "Device type"
+      },
+      "subtype": {
+        "name": "Sub type"
+      },
+      "commver": {
+        "name": "Comms protocol version"
+      },
+      "sn": {
+        "name": "Serial number"
+      },
+      "pc": {
+        "name": "Product code"
+      },
+      "dv": {
+        "name": "Display software version"
+      },
+      "mcv": {
+        "name": "Master control software version"
+      },
+      "scv": {
+        "name": "Slave control software version"
+      },
+      "disphwversion": {
+        "name": "Display board hardware version"
+      },
+      "ctrlhwversion": {
+        "name": "Control board hardware version"
+      },
+      "powerhwversion": {
+        "name": "Power board hardware version"
+      },
+      "mpvstatus": {
+        "name": "Inverter status"
+      },
+      "mpvmode": {
+        "name": "Inverter working mode"
+      },
+      "faultmsg": {
+        "name": "Inverter error message"
+      },
+      "faultcode": {
+        "name": "Fault code (raw)"
+      },
+      "datetime": {
+        "name": "Inverter date and time"
+      },
+      "pv1volt": {
+        "name": "PV1 voltage"
+      },
+      "pv1curr": {
+        "name": "PV1 total current"
+      },
+      "pv1power": {
+        "name": "PV1 power"
+      },
+      "pv2volt": {
+        "name": "PV2 voltage"
+      },
+      "pv2curr": {
+        "name": "PV2 total current"
+      },
+      "pv2power": {
+        "name": "PV2 power"
+      },
+      "pv3volt": {
+        "name": "PV3 voltage"
+      },
+      "pv3curr": {
+        "name": "PV3 total current"
+      },
+      "pv3power": {
+        "name": "PV3 power"
+      },
+      "busvolt": {
+        "name": "Bus voltage"
+      },
+      "invtempc": {
+        "name": "Inverter temperature"
+      },
+      "gfci": {
+        "name": "GFCI"
+      },
+      "power": {
+        "name": "Active power of inverter total output"
+      },
+      "pf": {
+        "name": "Total power factor of inverter"
+      },
+      "l1volt": {
+        "name": "L1 voltage"
+      },
+      "l1curr": {
+        "name": "L1 current"
+      },
+      "l1freq": {
+        "name": "L1 frequency"
+      },
+      "l1dci": {
+        "name": "L1 DC component"
+      },
+      "l1power": {
+        "name": "L1 power"
+      },
+      "l1pf": {
+        "name": "L1 power factor"
+      },
+      "l2volt": {
+        "name": "L2 voltage"
+      },
+      "l2curr": {
+        "name": "L2 current"
+      },
+      "l2freq": {
+        "name": "L2 frequency"
+      },
+      "l2dci": {
+        "name": "L2 DC component"
+      },
+      "l2power": {
+        "name": "L2 power"
+      },
+      "l2pf": {
+        "name": "L2 power factor"
+      },
+      "l3volt": {
+        "name": "L3 voltage"
+      },
+      "l3curr": {
+        "name": "L3 current"
+      },
+      "l3freq": {
+        "name": "L3 frequency"
+      },
+      "l3dci": {
+        "name": "L3 DC component"
+      },
+      "l3power": {
+        "name": "L3 power"
+      },
+      "l3pf": {
+        "name": "L3 power factor"
+      },
+      "iso1": {
+        "name": "PV1+ ISO"
+      },
+      "iso2": {
+        "name": "PV2+ ISO"
+      },
+      "iso3": {
+        "name": "PV3+ ISO"
+      },
+      "iso4": {
+        "name": "PV- ISO"
+      },
+      "errorcount": {
+        "name": "Error count"
       }
     }
   }
