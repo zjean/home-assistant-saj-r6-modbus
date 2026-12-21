@@ -12,6 +12,10 @@ Support the original SAJ R5 creator which this is based off.
 - Configurable polling interval
 
 
+### Installation (HACS)
+1. HACS → ⋮ → Custom repositories → add `https://github.com/zjean/home-assistant-saj-r6-modbus`, type **Integration**.
+2. Search "SAJ R6 Inverter Modbus", download, restart Home Assistant.
+
 ### Configuration
 Go to the integrations page in your configuration and click on new integration -> SAJ R6 Modbus
 

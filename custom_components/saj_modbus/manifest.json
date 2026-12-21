@@ -4,9 +4,9 @@
   "codeowners": ["@jeffmeager"],
   "config_flow": true,
   "dependencies": [],
-  "documentation": "https://github.com/jeffmeager/home-assistant-saj-r6-modbus",
+  "documentation": "https://github.com/zjean/home-assistant-saj-r6-modbus",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/jeffmeager/home-assistant-saj-r6-modbus/issues",
+  "issue_tracker": "https://github.com/zjean/home-assistant-saj-r6-modbus/issues",
   "requirements": ["pymodbus>=3.10"],
   "version": "1.1.0"
 }
