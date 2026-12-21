@@ -24,7 +24,10 @@ from .decode import (
 _LOGGER = logging.getLogger(__name__)
 
 
-class SAJModbusHub(DataUpdateCoordinator[dict[str, int | float | str]]):
+InverterData = dict[str, int | float | str | bool | datetime | None]
+
+
+class SAJModbusHub(DataUpdateCoordinator[InverterData]):
     """Thread safe wrapper class for pymodbus."""
 
     def __init__(
@@ -47,6 +50,7 @@ class SAJModbusHub(DataUpdateCoordinator[dict[str, int | float | str]]):
         self._lock = threading.Lock()
         self.inverter_data: dict[str, int | float | str] = {}
         self._power_on_off: bool = False
+        self._last_faultcode: str | None = None
 
     async def async_setup(self) -> None:
         """Fetch data that is needed only once."""
@@ -57,7 +61,7 @@ class SAJModbusHub(DataUpdateCoordinator[dict[str, int | float | str]]):
         except (ConnectionException, ModbusException) as ex:
             raise UpdateFailed(f"Failed to fetch inverter data: {ex}") from ex
 
-    async def _async_update_data(self) -> dict[str, int | float | str]:
+    async def _async_update_data(self) -> InverterData:
         """Fetch realtime data from the inverter."""
         try:
             # If inverter_data is empty, fetch it.
@@ -132,10 +136,13 @@ class SAJModbusHub(DataUpdateCoordinator[dict[str, int | float | str]]):
             return {}
 
         data = decode_realtime(first_read.registers + second_read.registers)
-        if data["faultcode"] != "00000000 00000000 00000000":
-            _LOGGER.error(
-                "Fault message: %s (raw %s)", data["faultmsg"], data["faultcode"]
-            )
+        faultcode = data["faultcode"]
+        if faultcode != self._last_faultcode:
+            if faultcode.strip("0 "):  # any non-zero fault word
+                _LOGGER.error("Fault message: %s (raw %s)", data["faultmsg"], faultcode)
+            elif self._last_faultcode is not None:
+                _LOGGER.info("Inverter faults cleared")
+            self._last_faultcode = faultcode
         return data
 
     def read_modbus_inverter_power_state(self) -> dict[str, bool]:
@@ -149,7 +156,13 @@ class SAJModbusHub(DataUpdateCoordinator[dict[str, int | float | str]]):
 
     def read_modbus_r6_settings(self) -> dict[str, float]:
         """Read the power limit setting from the inverter."""
-        data = self._read_holding_registers(unit=1, address=SETTINGS_ADDRESS, count=1)
+        try:
+            data = self._read_holding_registers(
+                unit=1, address=SETTINGS_ADDRESS, count=1
+            )
+        except (ConnectionException, ModbusException) as ex:
+            _LOGGER.debug("Error reading settings data: %s", ex)
+            return {}
         if data.isError():
             _LOGGER.debug("Error reading settings data")
             return {}
@@ -197,7 +210,7 @@ class SAJModbusHub(DataUpdateCoordinator[dict[str, int | float | str]]):
         if await self.hass.async_add_executor_job(self._write_limit_power_sync, value):
             if self.data:
                 new_data = self.data.copy()
-                new_data["limitpower"] = value
+                new_data["limitpower"] = encode_limit(value) / 10
                 self.async_set_updated_data(new_data)
             return True
         return False

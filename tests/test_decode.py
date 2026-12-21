@@ -36,6 +36,13 @@ def test_datetime_pdf_example():
     assert dt.tzinfo is not None
 
 
+def test_datetime_rejects_bad_year():
+    assert decode.decode_datetime([20, 0x0102, 0x0A0B, 0x0C00]) is None
+    assert decode.decode_datetime([999, 0x0102, 0x0A0B, 0x0C00]) is None
+    dt = decode.decode_datetime([0x07DF, 0x0102, 0x0A0B, 0x0C00])
+    assert (dt.year, dt.second) == (2015, 12)
+
+
 def test_invalid_clock_does_not_break_decode():
     d = decode.decode_realtime(regs(**{"0x4071": 3005}))
     assert d["datetime"] is None
@@ -100,7 +107,7 @@ def test_fixture_from_real_inverter():
     if not path.exists():
         print("SKIP test_fixture_from_real_inverter: fixture absent")
         return
-    d = decode.decode_realtime(json.loads(path.read_text()))
+    d = decode.decode_realtime(json.loads(path.read_text())["registers"])
     assert 0 <= d["pv1power"] <= 7000
     assert 180 <= d["l1volt"] <= 260
     assert d["totalenergy"] > 0

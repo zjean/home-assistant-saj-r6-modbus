@@ -20,12 +20,18 @@ def decode_faults(h: int, m: int, m2: int) -> list[str]:
 
 def decode_datetime(regs: list[int]) -> datetime | None:
     """Decode 4 registers from 0x4000; None when the inverter clock is invalid."""
-    timevalues = (
-        f"{regs[0]}{regs[1] >> 8:02}{regs[1] & 0xFF:02}"
-        f"{regs[2] >> 8:02}{regs[2] & 0xFF:02}{regs[3] >> 8:02}"
-    )
     try:
-        return datetime.strptime(timevalues, "%Y%m%d%H%M%S").astimezone()
+        year = regs[0]
+        if year < 2000:
+            return None
+        return datetime(
+            year,
+            regs[1] >> 8,
+            regs[1] & 0xFF,
+            regs[2] >> 8,
+            regs[2] & 0xFF,
+            regs[3] >> 8,
+        ).astimezone()
     except ValueError:
         return None
 
