@@ -82,6 +82,7 @@ def decode_inverter_info(regs: list[int]) -> dict[str, int | float | str]:
     }
 
 
+ABSENT = 0xFFFF  # value the inverter returns for an input it does not have
 REALTIME_ADDRESS = 0x4000
 REALTIME_LAST_ADDRESS = 0x40C6  # low word of Total_PVEnergy, the last register decoded
 
@@ -100,11 +101,13 @@ def decode_realtime(
     data["faultmsg"] = ", ".join(decode_faults(*words))[:254]
     data["faultcode"] = " ".join(f"{w:08X}" for w in words)
 
-    # PV
+    # PV. An input the model does not have (PV3 on a 2-MPPT R6) reads 0xFFFF: None.
     for n, base in ((1, 113), (2, 116), (3, 119)):  # 0x4071, 0x4074, 0x4077
-        data[f"pv{n}volt"] = round(regs[base] * 0.1, 1)
-        data[f"pv{n}curr"] = round(regs[base + 1] * 0.01, 2)
-        data[f"pv{n}power"] = round(regs[base + 2], 0)
+        volt, curr, power = regs[base : base + 3]
+        absent = volt == ABSENT
+        data[f"pv{n}volt"] = None if absent else round(volt * 0.1, 1)
+        data[f"pv{n}curr"] = None if absent else round(curr * 0.01, 2)
+        data[f"pv{n}power"] = None if absent else power
 
     data["busvolt"] = round(regs[103] * 0.1, 1)  # 0x4067
     data["invtempc"] = round(to_signed(regs[16]) * 0.1, 1)  # 0x4010

@@ -148,6 +148,25 @@ def test_encode_limit_rejects_out_of_range():
         raise AssertionError(f"accepted {bad}")
 
 
+def test_absent_pv_input_is_none():
+    # Real R6-6K-T2 read: PV1 has a string, PV2 exists but is empty, no PV3.
+    d = decode.decode_realtime(
+        regs(
+            **{
+                "0x4071": 0x0E00,
+                "0x4072": 7,
+                "0x4073": 27,
+                "0x4077": 0xFFFF,
+                "0x4078": 0xFFFF,
+                "0x4079": 0xFFFF,
+            }
+        )
+    )
+    assert (d["pv1volt"], d["pv1curr"], d["pv1power"]) == (358.4, 0.07, 27)
+    assert (d["pv2volt"], d["pv2curr"], d["pv2power"]) == (0.0, 0.0, 0)
+    assert (d["pv3volt"], d["pv3curr"], d["pv3power"]) == (None, None, None)
+
+
 def test_fault_transition():
     ok, fault = "00000000 00000000 00000000", "00000000 00000001 00000000"
     assert decode.fault_transition(None, ok) is None  # first poll, healthy
