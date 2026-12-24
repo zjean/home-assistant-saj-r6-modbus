@@ -11,7 +11,6 @@ from homeassistant.helpers import entity_registry
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from pymodbus.client import ModbusTcpClient
 from pymodbus.exceptions import ConnectionException, ModbusException
-from pymodbus.pdu import ModbusPDU
 
 from .const import DOMAIN
 from .decode import (
@@ -99,14 +98,14 @@ class SAJModbusHub(DataUpdateCoordinator[InverterData]):
         with self._lock:
             self._client.close()
 
-    def _read_holding_registers(self, address: int, count: int) -> ModbusPDU:
+    def _read_holding_registers(self, address: int, count: int):
         """Read holding registers."""
         with self._lock:
             return self._client.read_holding_registers(
                 address=address, count=count, device_id=self._unit
             )
 
-    def _write_registers(self, address: int, values: list[int]) -> ModbusPDU:
+    def _write_registers(self, address: int, values: list[int]):
         """Write registers."""
         with self._lock:
             return self._client.write_registers(
