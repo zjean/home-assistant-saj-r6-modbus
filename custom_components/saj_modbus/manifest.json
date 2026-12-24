@@ -5,7 +5,7 @@
     "energy.solar_batteries"
   ],
   "codeowners": [
-    "@jeffmeager"
+    "@zjean"
   ],
   "config_flow": true,
   "dependencies": [],

@@ -67,4 +67,4 @@ Idea based on [`home-assistant-solaredge-modbus`](https://github.com/binsentsu/h
 
 [home-assistant]: https://www.home-assistant.io/
 [hacs]: https://hacs.xyz
-[release-url]: https://github.com/wimb0/home-assistant-saj-r5-modbus/releases
+[release-url]: https://github.com/zjean/home-assistant-saj-r6-modbus/releases
